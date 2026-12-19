@@ -45,6 +45,20 @@ const RIGHT_FINGERS: readonly Finger[] = [
   { ay: 0.06497, by: 0.03808, az: -0.21075, bz: -0.03303, tipX: -0.2705 },
 ];
 
+/** One forearm: its wrist pivot and the chord to the sleeve's far end, both in raw model space. */
+interface Forearm {
+  readonly pivot: readonly [number, number, number];
+  readonly chord: readonly [number, number, number];
+}
+
+/**
+ * The sleeves bend in the model: about 37 degrees on the left, 22 on the right.
+ * Each forearm is straightened about its wrist (see straightenForearm), so the
+ * sleeve can be aimed. Measured from the model's vertices.
+ */
+const LEFT_FOREARM: Forearm = { pivot: [0, 0.022, 0.199], chord: [0.801, -0.365, 0.474] };
+const RIGHT_FOREARM: Forearm = { pivot: [0, -0.025, -0.304], chord: [0.927, -0.297, -0.227] };
+
 /** One finished hand: a group to place, the palm anchor, and the finger curl. */
 export interface HandRig {
   /** Holds the skinned half-hand. The view model sets its transform. */
@@ -64,8 +78,8 @@ export function buildHands(
   const mesh = findMesh(source);
   const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
   return {
-    left: buildHalf(mesh.geometry, material, 1, LEFT_FINGERS, curl, palmLift),
-    right: buildHalf(mesh.geometry, material, -1, RIGHT_FINGERS, curl, palmLift),
+    left: buildHalf(mesh.geometry, material, 1, LEFT_FINGERS, LEFT_FOREARM, curl, palmLift),
+    right: buildHalf(mesh.geometry, material, -1, RIGHT_FINGERS, RIGHT_FOREARM, curl, palmLift),
   };
 }
 
@@ -74,6 +88,7 @@ function buildHalf(
   material: THREE.Material,
   sign: 1 | -1,
   fingers: readonly Finger[],
+  forearm: Forearm,
   curl: number,
   palmLift: number,
 ): HandRig {
@@ -111,6 +126,8 @@ function buildHalf(
   }
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
   geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeight, 4));
+  // The weights above were taken from the bent model; straightening only moves the sleeve.
+  straightenForearm(geometry, forearm);
 
   // Bind while the mesh is still at the identity, so the rest pose is the model's own space.
   // The mesh is moved later through its parent group; three.js keeps the skin attached.
@@ -199,6 +216,40 @@ function keepStrongest4(w: Float64Array, indexOut: Uint16Array, weightOut: Float
   if (total > 0) {
     for (let k = 0; k < 4; k++) weightOut[at + k] /= total;
   }
+}
+
+/**
+ * Straightens one forearm about its wrist pivot, so its centre line runs along +X.
+ * The turn fades in over the wrist (x from -0.04 to 0.04), so the hand itself does
+ * not move. Normals turn with the same rotation.
+ */
+function straightenForearm(geometry: THREE.BufferGeometry, forearm: Forearm): void {
+  const pivot = new THREE.Vector3(forearm.pivot[0], forearm.pivot[1], forearm.pivot[2]);
+  const chord = new THREE.Vector3(forearm.chord[0], forearm.chord[1], forearm.chord[2]).normalize();
+  const turn = new THREE.Quaternion().setFromUnitVectors(chord, new THREE.Vector3(1, 0, 0));
+
+  const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
+  const nrm = geometry.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  const p = new THREE.Vector3();
+  const turned = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const nTurned = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const w = smoothstep(-0.04, 0.04, pos.getX(i));
+    if (w === 0) continue;
+    p.fromBufferAttribute(pos, i);
+    turned.copy(p).sub(pivot).applyQuaternion(turn).add(pivot);
+    p.lerp(turned, w);
+    pos.setXYZ(i, p.x, p.y, p.z);
+    if (nrm) {
+      n.fromBufferAttribute(nrm, i);
+      nTurned.copy(n).applyQuaternion(turn);
+      n.lerp(nTurned, w).normalize();
+      nrm.setXYZ(i, n.x, n.y, n.z);
+    }
+  }
+  pos.needsUpdate = true;
+  if (nrm) nrm.needsUpdate = true;
 }
 
 /** Copies the triangles that lie on one side of the model (sign of Z) into a new geometry. */

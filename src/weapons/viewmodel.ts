@@ -64,8 +64,8 @@ export class ViewModel {
     this.rifle.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis));
     this.rifle.position.copy(right).addScaledVector(zAxis, -vm.gripZ);
 
-    placeHand(this.hands.left, left, vm.handScale);
-    placeHand(this.hands.right, right, vm.handScale);
+    placeHand(this.hands.left, left, vm.leftHand.arm, vm.handScale);
+    placeHand(this.hands.right, right, vm.rightHand.arm, vm.handScale);
   }
 
   /** Called on every fixed step. */
@@ -108,10 +108,24 @@ function screenPoint(ndc: readonly [number, number], depth: number, aspect: numb
   return new THREE.Vector3(ndc[0] * TAN_HALF_FOV * aspect * depth, ndc[1] * TAN_HALF_FOV * depth, -depth);
 }
 
-/** Turns a hand so its palm faces the rifle, then slides it so the palm anchor sits on `target`. */
-function placeHand(rig: HandRig, target: THREE.Vector3, scale: number): void {
-  // Model +X (sleeve) becomes view +Z, toward the screen. Model -Y (palm side) becomes view +Y, palm up.
-  rig.group.rotation.set(Math.PI, -Math.PI / 2, 0, 'YXZ');
+/**
+ * Model turn that stands the hand up: model +X (forearm) becomes view +Z, toward
+ * the player; model -Y (palm side) becomes view +Y, palm up.
+ */
+const BASE_TURN = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, -Math.PI / 2, 0, 'YXZ'));
+/** The straightened forearm runs along model +X, which BASE_TURN puts on view +Z. */
+const FOREARM_AXIS = new THREE.Vector3(0, 0, 1);
+
+/**
+ * Aims one hand: the forearm runs along `arm` (view space, toward the player), the
+ * palm keeps facing up as far as that allows, and the palm anchor sits on `target`.
+ */
+function placeHand(rig: HandRig, target: THREE.Vector3, arm: readonly [number, number, number], scale: number): void {
+  const aim = new THREE.Quaternion().setFromUnitVectors(
+    FOREARM_AXIS,
+    new THREE.Vector3(arm[0], arm[1], arm[2]).normalize(),
+  );
+  rig.group.quaternion.copy(aim).multiply(BASE_TURN);
   rig.group.scale.setScalar(scale);
   rig.group.position.set(0, 0, 0);
   rig.group.updateMatrix();

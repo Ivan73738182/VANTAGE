@@ -58,10 +58,14 @@ export const CONFIG = {
     gripCurl: 0.9,
     /** The palm rests this far above the knuckles, metres. */
     palmLift: 0.03,
-    /** Left hand on the handguard. */
-    leftHand: { ndc: [0.14, -0.4] as const, depth: 0.72 },
-    /** Right hand on the pistol grip. */
-    rightHand: { ndc: [0.36, -0.8] as const, depth: 0.52 },
+    /**
+     * Left hand on the handguard. `arm` is the direction of the sleeve from the
+     * wrist, in view space (x right, y up, z toward the player): the sleeve runs
+     * down the screen toward the player, as in the reference.
+     */
+    leftHand: { ndc: [0.14, -0.4] as const, depth: 0.72, arm: [-0.6, -0.5, 0.6] as const },
+    /** Right hand on the pistol grip, sleeve running out to the lower right. */
+    rightHand: { ndc: [0.36, -0.72] as const, depth: 0.52, arm: [0.9, -0.3, 0.3] as const },
     /** Where along the rifle (from its centre, metres) the right hand grips. */
     gripZ: 0.12,
     /** Movement sway / bob amplitudes. */
