@@ -1,0 +1,25 @@
+{
+  "name": "vantage",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "VANTAGE — CONTROL THE BATTLEFIELD. Mobile 3D FPS on Three.js.",
+  "scripts": {
+    "dev": "vite --host",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "cap:sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "6.1.2",
+    "@capacitor/core": "6.1.2",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.1.2",
+    "@types/three": "0.170.0",
+    "typescript": "5.6.3",
+    "vite": "5.4.11"
+  }
+}
