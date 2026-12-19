@@ -1,21 +1,25 @@
 import * as THREE from 'three';
 import { CONFIG } from '../game/config';
+import { buildHands, type HandRig } from './hands';
+
+/** tan(fov / 2): turns a screen position into a view-space offset. */
+const TAN_HALF_FOV = Math.tan((CONFIG.fov * Math.PI) / 360);
 
 /**
- * First-person view model: the player's hands (sleeves toward the screen) and
- * the rifle, both attached to the camera. Sway, bob, recoil and muzzle flash are
- * procedural. The rifle is one shared model for both teams.
+ * First-person view model: the player's hands (sleeves toward the screen, each
+ * hand skinned to its fingers) and the rifle. Both sit in one group, so sway,
+ * bob and recoil move them together and they never separate.
  *
- * Offsets live in CONFIG.viewModel, so positions can be tuned without touching logic.
+ * The grip is set on screen (see CONFIG.viewModel): the left hand on the
+ * handguard, the right hand on the pistol grip. The rifle's axis follows from
+ * those two points.
  */
 export class ViewModel {
+  /** Attached to the camera. */
   readonly root = new THREE.Group();
-  readonly hands: THREE.Group;
-  readonly rifle: THREE.Group;
-
-  private readonly handsBase = new THREE.Vector3(...CONFIG.viewModel.hands.position);
-  private readonly rifleBase = new THREE.Vector3(...CONFIG.viewModel.rifle.position);
-  private readonly rifleBaseRot = new THREE.Euler(...CONFIG.viewModel.rifle.rotation);
+  private readonly gun = new THREE.Group();
+  private readonly rifle: THREE.Group;
+  private readonly hands: { readonly left: HandRig; readonly right: HandRig };
 
   private readonly flash: THREE.Mesh;
   private flashTimer = 0;
@@ -23,16 +27,12 @@ export class ViewModel {
   private phase = 0;
   private bobAmount = 0;
 
-  constructor(camera: THREE.Camera, hands: THREE.Group, rifle: THREE.Group) {
+  constructor(camera: THREE.PerspectiveCamera, handsSource: THREE.Group, rifle: THREE.Group) {
     camera.add(this.root);
-    this.hands = hands;
+    this.root.add(this.gun);
     this.rifle = rifle;
-
-    this.hands.position.copy(this.handsBase);
-    this.hands.rotation.set(...CONFIG.viewModel.hands.rotation);
-    this.rifle.position.copy(this.rifleBase);
-    this.rifle.rotation.copy(this.rifleBaseRot);
-    this.root.add(this.hands, this.rifle);
+    this.hands = buildHands(handsSource, CONFIG.viewModel.gripCurl, CONFIG.viewModel.palmLift);
+    this.gun.add(this.hands.left.group, this.hands.right.group, this.rifle);
 
     // Muzzle flash: a small additive quad at the muzzle, facing the camera.
     const flashMat = new THREE.MeshBasicMaterial({
@@ -47,6 +47,25 @@ export class ViewModel {
     this.flash.position.set(0, 0.02, -CONFIG.weapon.rifleLength / 2 - 0.02);
     this.flash.visible = false;
     this.rifle.add(this.flash);
+
+    this.setAspect(camera.aspect);
+  }
+
+  /** Re-places the grip for a screen aspect ratio. Call on every resize. */
+  setAspect(aspect: number): void {
+    const vm = CONFIG.viewModel;
+    const left = screenPoint(vm.leftHand.ndc, vm.leftHand.depth, aspect);
+    const right = screenPoint(vm.rightHand.ndc, vm.rightHand.depth, aspect);
+
+    // Rifle frame: local -Z is the barrel, pointing from the grip toward the handguard.
+    const zAxis = new THREE.Vector3().subVectors(right, left).normalize();
+    const xAxis = new THREE.Vector3(0, 1, 0).cross(zAxis).normalize();
+    const yAxis = new THREE.Vector3().crossVectors(zAxis, xAxis);
+    this.rifle.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis));
+    this.rifle.position.copy(right).addScaledVector(zAxis, -vm.gripZ);
+
+    placeHand(this.hands.left, left, vm.handScale);
+    placeHand(this.hands.right, right, vm.handScale);
   }
 
   /** Called on every fixed step. */
@@ -64,25 +83,10 @@ export class ViewModel {
 
     // Recoil decays back to rest.
     this.recoil = Math.max(0, this.recoil - dt * 9);
-    const kick = this.recoil * vm.recoilBack;
 
-    this.rifle.position.set(
-      this.rifleBase.x + bobX,
-      this.rifleBase.y - bobY + breathe,
-      this.rifleBase.z + kick,
-    );
-    this.rifle.rotation.set(
-      this.rifleBaseRot.x + this.recoil * vm.recoilRot,
-      this.rifleBaseRot.y,
-      this.rifleBaseRot.z,
-    );
-
-    // Hands follow the rifle with a little lag, so they read as holding it.
-    this.hands.position.set(
-      this.handsBase.x + bobX * 0.6,
-      this.handsBase.y - bobY * 0.6 + breathe * 0.6,
-      this.handsBase.z + kick * 0.4,
-    );
+    // One transform for the whole weapon: hands and rifle move and kick together.
+    this.gun.position.set(bobX, -bobY + breathe, this.recoil * vm.recoilBack);
+    this.gun.rotation.x = this.recoil * vm.recoilRot;
 
     if (this.flashTimer > 0) {
       this.flashTimer -= dt;
@@ -97,4 +101,20 @@ export class ViewModel {
     this.flash.visible = true;
     this.flash.rotation.z = Math.random() * Math.PI;
   }
+}
+
+/** A point `depth` metres in front of the camera, at a screen position (NDC). */
+function screenPoint(ndc: readonly [number, number], depth: number, aspect: number): THREE.Vector3 {
+  return new THREE.Vector3(ndc[0] * TAN_HALF_FOV * aspect * depth, ndc[1] * TAN_HALF_FOV * depth, -depth);
+}
+
+/** Turns a hand so its palm faces the rifle, then slides it so the palm anchor sits on `target`. */
+function placeHand(rig: HandRig, target: THREE.Vector3, scale: number): void {
+  // Model +X (sleeve) becomes view +Z, toward the screen. Model -Y (palm side) becomes view +Y, palm up.
+  rig.group.rotation.set(Math.PI, -Math.PI / 2, 0, 'YXZ');
+  rig.group.scale.setScalar(scale);
+  rig.group.position.set(0, 0, 0);
+  rig.group.updateMatrix();
+  const anchorInView = rig.anchor.clone().applyMatrix4(rig.group.matrix);
+  rig.group.position.copy(target).sub(anchorInView);
 }

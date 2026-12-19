@@ -45,6 +45,8 @@ jobs:
       - name: Create Android project (first run only)
         run: |
           if [ ! -d android ]; then npx cap add android; fi
+      - name: Apply custom fullscreen MainActivity
+        run: cp android-overrides/MainActivity.java android/app/src/main/java/com/ivangames/vantage/MainActivity.java
       - name: Sync web build into Android
         run: npx cap sync android
       - name: Force landscape orientation

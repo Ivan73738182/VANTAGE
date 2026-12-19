@@ -44,24 +44,26 @@ export const CONFIG = {
   },
 
   /**
-   * First-person hands. The hands model has its sleeves along local +X and
-   * its two hands pointing toward -X. The rotation below turns the sleeves
-   * toward the camera ("рукавами к экрану").
+   * First-person view model, as in the reference screenshots: the left hand
+   * holds the handguard, the right hand holds the pistol grip.
+   *
+   * The two grip points are given as screen positions (NDC: x and y from -1 to 1,
+   * 0 is the centre, y up) plus a distance from the camera. Because the screen
+   * position is kept, the weapon stays where it is on any phone's aspect ratio.
    */
   viewModel: {
-    hands: {
-      /** Length of the arms along the model's sleeve axis, metres. */
-      length: 0.62,
-      // Sleeves end near the bottom corners, hands reach forward into the view.
-      position: [0.0, -0.34, -0.62] as const,
-      rotation: [0.0, -Math.PI / 2, 0.0] as const,
-    },
-    rifle: {
-      // Turned so the barrel points left-forward: the handguard sits under the
-      // left hand and the grip under the right hand (as in the reference photos).
-      position: [0.1, -0.26, -0.62] as const,
-      rotation: [0.0, 0.4, 0.0] as const,
-    },
+    /** Scale of the raw hand model (its units are not metres). */
+    handScale: 0.7,
+    /** How far each finger bends while gripping, radians (about 50 degrees). */
+    gripCurl: 0.9,
+    /** The palm rests this far above the knuckles, metres. */
+    palmLift: 0.03,
+    /** Left hand on the handguard. */
+    leftHand: { ndc: [0.14, -0.4] as const, depth: 0.72 },
+    /** Right hand on the pistol grip. */
+    rightHand: { ndc: [0.36, -0.8] as const, depth: 0.52 },
+    /** Where along the rifle (from its centre, metres) the right hand grips. */
+    gripZ: 0.12,
     /** Movement sway / bob amplitudes. */
     bobX: 0.012,
     bobY: 0.016,

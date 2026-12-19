@@ -56,12 +56,8 @@ async function main(): Promise<void> {
     loadModel(TEAMS[Team.YELLOW].modelUrl),
   ]);
 
-  // Hands: sleeves run along X, so the axis is 'x'. Rifle: barrel along Z.
-  const viewModel = new ViewModel(
-    camera,
-    prepareModel(handsSrc, 'x', CONFIG.viewModel.hands.length),
-    prepareModel(rifleSrc, 'z', CONFIG.weapon.rifleLength),
-  );
+  // The rifle is scaled to its length along Z (the barrel direction). The hands are used as loaded.
+  const viewModel = new ViewModel(camera, handsSrc, prepareModel(rifleSrc, 'z', CONFIG.weapon.rifleLength));
 
   // Test range: our team (WHITE) near the start, opposing team (YELLOW) down range.
   const soldiers: Soldier[] = [
@@ -139,6 +135,7 @@ async function main(): Promise<void> {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    viewModel.setAspect(camera.aspect);
   };
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', onResize);
