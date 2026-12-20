@@ -53,7 +53,7 @@ export const CONFIG = {
    */
   viewModel: {
     /** Scale of the raw hand model (its units are not metres). */
-    handScale: 0.7,
+    handScale: 0.8,
     /** How far each finger bends while gripping, radians (about 50 degrees). */
     gripCurl: 0.9,
     /** The palm rests this far above the knuckles, metres. */
@@ -63,9 +63,9 @@ export const CONFIG = {
      * wrist, in view space (x right, y up, z toward the player): the sleeve runs
      * down the screen toward the player, as in the reference.
      */
-    leftHand: { ndc: [0.14, -0.4] as const, depth: 0.72, arm: [-0.6, -0.5, 0.6] as const },
+    leftHand: { ndc: [0.2, -0.44] as const, depth: 0.9, arm: [-0.6, -0.5, 0.6] as const },
     /** Right hand on the pistol grip, sleeve running out to the lower right. */
-    rightHand: { ndc: [0.36, -0.72] as const, depth: 0.52, arm: [0.9, -0.3, 0.3] as const },
+    rightHand: { ndc: [0.4, -0.8] as const, depth: 0.65, arm: [0.95, -0.15, 0.3] as const },
     /** Where along the rifle (from its centre, metres) the right hand grips. */
     gripZ: 0.12,
     /** Movement sway / bob amplitudes. */
